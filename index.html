@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Exchange Demo · 交易所学习项目</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Sora:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-0: #0a0e14;
+    --bg-1: #11161f;
+    --bg-2: #181f2a;
+    --bg-3: #232b38;
+    --border: #2a3340;
+    --text-1: #e6edf3;
+    --text-2: #9ba8b8;
+    --text-3: #5b6878;
+    --green: #26d18a;
+    --green-dim: rgba(38, 209, 138, 0.12);
+    --red: #f6465d;
+    --red-dim: rgba(246, 70, 93, 0.12);
+    --accent: #f0b90b;
+    --accent-dim: rgba(240, 185, 11, 0.1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: var(--bg-0);
+    color: var(--text-1);
+    font-family: 'Sora', sans-serif;
+    font-size: 13px;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+  .green { color: var(--green); }
+  .red { color: var(--red); }
+  .dim { color: var(--text-2); }
+
+  /* === 顶部栏 === */
+  .topbar {
+    height: 56px;
+    background: var(--bg-1);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 28px;
+  }
+  .logo {
+    font-family: 'Sora', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.02em;
+    color: var(--accent);
+  }
+  .logo span { color: var(--text-1); font-weight: 400; margin-left: 4px; font-size: 12px; }
+  .market-info { display: flex; align-items: center; gap: 24px; }
+  .pair {
+    font-size: 16px; font-weight: 700; letter-spacing: -0.01em;
+  }
+  .price-stat { display: flex; flex-direction: column; gap: 2px; }
+  .price-stat .label { font-size: 10px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; }
+  .price-stat .val { font-size: 13px; font-weight: 500; }
+  .price-big { font-size: 20px !important; font-weight: 600 !important; }
+
+  /* === 主网格 === */
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr 320px;
+    grid-template-rows: 1fr 240px;
+    height: calc(100vh - 56px);
+    gap: 1px;
+    background: var(--border);
+  }
+  .panel { background: var(--bg-1); overflow: hidden; display: flex; flex-direction: column; }
+  .panel-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-2);
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  #orderbook-panel { grid-row: 1 / 2; grid-column: 1 / 2; }
+  #chart-panel { grid-row: 1 / 2; grid-column: 2 / 3; }
+  #trade-panel { grid-row: 1 / 3; grid-column: 3 / 4; }
+  #history-panel { grid-row: 2 / 3; grid-column: 1 / 3; }
+
+  /* === 订单簿 === */
+  .ob-header {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    padding: 8px 14px;
+    font-size: 10px;
+    color: var(--text-3);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid var(--border);
+  }
+  .ob-header > :nth-child(2), .ob-header > :nth-child(3) { text-align: right; }
+  .ob-list { flex: 1; overflow: hidden; position: relative; }
+  .ob-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    padding: 3px 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    position: relative;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .ob-row:hover { background: var(--bg-3); }
+  .ob-row > :nth-child(2), .ob-row > :nth-child(3) { text-align: right; }
+  .ob-row .bar {
+    position: absolute;
+    top: 0; bottom: 0; right: 0;
+    z-index: -1;
+    transition: width 0.3s;
+  }
+  .ob-asks { display: flex; flex-direction: column-reverse; padding-bottom: 4px; }
+  .ob-spread {
+    padding: 8px 14px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    background: var(--bg-2);
+  }
+  .ob-spread .label { color: var(--text-3); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; align-self: center; }
+  .ob-bids { padding-top: 4px; }
+
+  /* === K线图 === */
+  #chart-container { flex: 1; position: relative; padding: 14px; }
+  canvas { display: block; }
+
+  /* === 下单面板 === */
+  .trade-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 12px 14px 0;
+  }
+  .trade-tab {
+    padding: 10px;
+    text-align: center;
+    cursor: pointer;
+    font-weight: 600;
+    border-radius: 4px;
+    transition: all 0.15s;
+    font-size: 13px;
+  }
+  .trade-tab.buy { background: var(--bg-3); color: var(--text-2); }
+  .trade-tab.sell { background: var(--bg-3); color: var(--text-2); }
+  .trade-tab.buy.active { background: var(--green); color: #0a0e14; }
+  .trade-tab.sell.active { background: var(--red); color: #fff; }
+  .trade-form { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .input-group { display: flex; flex-direction: column; gap: 6px; }
+  .input-group label { font-size: 10px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; }
+  .input-wrap {
+    display: flex;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    transition: border-color 0.15s;
+  }
+  .input-wrap:focus-within { border-color: var(--accent); }
+  .input-wrap input {
+    flex: 1;
+    padding: 10px 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-1);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    outline: none;
+  }
+  .input-wrap .suffix { padding: 10px 12px; color: var(--text-3); font-size: 11px; align-self: center; }
+  .pct-buttons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .pct-btn {
+    padding: 6px;
+    background: var(--bg-2);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    font-size: 11px;
+    cursor: pointer;
+    border-radius: 3px;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+  .pct-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .submit-btn {
+    padding: 12px;
+    border: none;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 14px;
+    cursor: pointer;
+    margin-top: 6px;
+    font-family: inherit;
+    transition: opacity 0.15s;
+  }
+  .submit-btn.buy { background: var(--green); color: #0a0e14; }
+  .submit-btn.sell { background: var(--red); color: #fff; }
+  .submit-btn:hover { opacity: 0.85; }
+
+  .balance-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    font-size: 11px;
+    border-top: 1px dashed var(--border);
+  }
+  .balance-row .label { color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; font-size: 10px; }
+
+  /* === 成交历史/订单 === */
+  .tabs-row {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    padding: 0 14px;
+  }
+  .tab {
+    padding: 12px 16px;
+    cursor: pointer;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-3);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    font-weight: 600;
+  }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .table-wrap { flex: 1; overflow-y: auto; }
+  .table { width: 100%; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+  .table th {
+    text-align: left;
+    padding: 8px 14px;
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--text-3);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    background: var(--bg-1);
+    position: sticky; top: 0;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Sora', sans-serif;
+  }
+  .table td { padding: 6px 14px; }
+  .table tr:hover td { background: var(--bg-2); }
+  .table th:nth-child(n+2), .table td:nth-child(n+2) { text-align: right; }
+
+  .empty {
+    padding: 30px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: 12px;
+  }
+
+  /* 滚动条 */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-1); }
+  ::-webkit-scrollbar-thumb { background: var(--bg-3); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--border); }
+
+  /* 闪烁动画——价格变化 */
+  @keyframes flash-green { 0% { background: var(--green-dim); } 100% { background: transparent; } }
+  @keyframes flash-red { 0% { background: var(--red-dim); } 100% { background: transparent; } }
+  .flash-green { animation: flash-green 0.5s; }
+  .flash-red { animation: flash-red 0.5s; }
+
+  /* 学习提示 */
+  .info-tag {
+    display: inline-block;
+    padding: 2px 6px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-size: 9px;
+    border-radius: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-left: 6px;
+    font-family: 'Sora', sans-serif;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">EX<span>/ 交易所学习 Demo</span></div>
+  <div class="market-info">
+    <div class="pair">BTC / USDT <span class="info-tag">学习用</span></div>
+    <div class="price-stat">
+      <span class="label">最新价</span>
+      <span id="last-price" class="val mono price-big green">—</span>
+    </div>
+    <div class="price-stat">
+      <span class="label">24h 涨跌</span>
+      <span id="change-24h" class="val mono">—</span>
+    </div>
+    <div class="price-stat">
+      <span class="label">24h 最高</span>
+      <span id="high-24h" class="val mono">—</span>
+    </div>
+    <div class="price-stat">
+      <span class="label">24h 最低</span>
+      <span id="low-24h" class="val mono">—</span>
+    </div>
+    <div class="price-stat">
+      <span class="label">24h 量(BTC)</span>
+      <span id="volume-24h" class="val mono">—</span>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- 订单簿 -->
+  <div id="orderbook-panel" class="panel">
+    <div class="panel-header">
+      <span>订单簿 Order Book</span>
+      <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:10px;">价格优先 + 时间优先</span>
+    </div>
+    <div class="ob-header">
+      <span>价格(USDT)</span>
+      <span>数量(BTC)</span>
+      <span>累计</span>
+    </div>
+    <div class="ob-list">
+      <div class="ob-asks" id="asks-list"></div>
+      <div class="ob-spread">
+        <span id="mid-price" class="mono">—</span>
+        <span class="label">价差 Spread</span>
+        <span id="spread" class="mono dim">—</span>
+      </div>
+      <div class="ob-bids" id="bids-list"></div>
+    </div>
+  </div>
+
+  <!-- K线图 -->
+  <div id="chart-panel" class="panel">
+    <div class="panel-header">
+      <span>K线图 K-Line · 1m</span>
+      <span style="font-weight:400;text-transform:none;letter-spacing:0;font-size:10px;" class="dim">由成交聚合 OHLCV</span>
+    </div>
+    <div id="chart-container">
+      <canvas id="chart-canvas"></canvas>
+    </div>
+  </div>
+
+  <!-- 下单 -->
+  <div id="trade-panel" class="panel">
+    <div class="panel-header">下单 Place Order · 限价单</div>
+    <div class="trade-tabs">
+      <div class="trade-tab buy active" data-side="buy">买入 BUY</div>
+      <div class="trade-tab sell" data-side="sell">卖出 SELL</div>
+    </div>
+    <div class="trade-form">
+      <div class="input-group">
+        <label>价格</label>
+        <div class="input-wrap">
+          <input type="number" id="price-input" step="0.01" placeholder="0.00">
+          <span class="suffix">USDT</span>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>数量</label>
+        <div class="input-wrap">
+          <input type="number" id="qty-input" step="0.0001" placeholder="0.0000">
+          <span class="suffix">BTC</span>
+        </div>
+      </div>
+      <div class="pct-buttons">
+        <button class="pct-btn" data-pct="0.25">25%</button>
+        <button class="pct-btn" data-pct="0.5">50%</button>
+        <button class="pct-btn" data-pct="0.75">75%</button>
+        <button class="pct-btn" data-pct="1">100%</button>
+      </div>
+      <div class="input-group">
+        <label>预估总额</label>
+        <div class="input-wrap">
+          <input type="text" id="total-display" readonly value="0.00">
+          <span class="suffix">USDT</span>
+        </div>
+      </div>
+      <button id="submit-btn" class="submit-btn buy">买入 BTC</button>
+      <div class="balance-row"><span class="label">USDT 余额</span><span class="mono" id="bal-usdt">0.00</span></div>
+      <div class="balance-row"><span class="label">BTC 余额</span><span class="mono" id="bal-btc">0.0000</span></div>
+      <div class="balance-row"><span class="label">USDT 冻结</span><span class="mono dim" id="lock-usdt">0.00</span></div>
+      <div class="balance-row"><span class="label">BTC 冻结</span><span class="mono dim" id="lock-btc">0.0000</span></div>
+    </div>
+  </div>
+
+  <!-- 历史订单 -->
+  <div id="history-panel" class="panel">
+    <div class="tabs-row">
+      <div class="tab active" data-view="open">挂单中</div>
+      <div class="tab" data-view="filled">成交记录</div>
+      <div class="tab" data-view="trades">市场成交</div>
+    </div>
+    <div class="table-wrap" id="table-container"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   交易所核心逻辑 · 学习注释版
+   架构对应真实交易所:
+     OrderBook   ↔  撮合引擎核心数据结构 (内存中, 真实环境用Redis/自研)
+     Engine      ↔  撮合引擎 (币安自研撮合引擎单核每秒可处理百万订单)
+     Account     ↔  账户系统 (真实环境: 数据库+冷热钱包)
+     Marketdata  ↔  行情服务 (真实环境: WebSocket推送给百万用户)
+     Aggregator  ↔  K线聚合服务 (真实环境: 独立服务, 写时序数据库)
+     MarketMaker ↔  做市商 (真实环境: 外部做市商通过API接入)
+============================================================ */
+
+// === 1. 订单簿数据结构 ===
+// 真实交易所通常用价格分桶的双向链表/跳表实现, 这里用简化版 Map+排序
+class OrderBook {
+  constructor() {
+    this.bids = new Map(); // price -> [orders] (买盘, 高价优先)
+    this.asks = new Map(); // price -> [orders] (卖盘, 低价优先)
+    this.orderId = 0;
+  }
+
+  // 添加挂单 (Maker单, 不能立即成交的部分)
+  addOrder(side, price, qty, owner = 'me') {
+    const order = { id: ++this.orderId, side, price, qty, owner, ts: Date.now() };
+    const book = side === 'buy' ? this.bids : this.asks;
+    if (!book.has(price)) book.set(price, []);
+    book.get(price).push(order); // 同价位按时间先后排队
+    return order;
+  }
+
+  removeOrder(side, price, orderId) {
+    const book = side === 'buy' ? this.bids : this.asks;
+    if (!book.has(price)) return;
+    const arr = book.get(price).filter(o => o.id !== orderId);
+    if (arr.length === 0) book.delete(price);
+    else book.set(price, arr);
+  }
+
+  // 获取排序后的盘口 (深度图基础数据)
+  getBids() { return [...this.bids.entries()].sort((a, b) => b[0] - a[0]); }
+  getAsks() { return [...this.asks.entries()].sort((a, b) => a[0] - b[0]); }
+  bestBid() { const b = this.getBids(); return b.length ? b[0][0] : null; }
+  bestAsk() { const a = this.getAsks(); return a.length ? a[0][0] : null; }
+}
+
+// === 2. 撮合引擎 ===
+// 核心算法: 价格-时间优先 (Price-Time Priority)
+// 真实交易所还要处理: 部分成交、IOC/FOK、自成交防护、taker/maker费率等
+class MatchingEngine {
+  constructor(book) {
+    this.book = book;
+    this.tradeListeners = [];
+  }
+  onTrade(fn) { this.tradeListeners.push(fn); }
+
+  // 提交订单 (Taker尝试吃单, 剩余转Maker挂单)
+  submit(side, price, qty, owner = 'me') {
+    let remaining = qty;
+    const trades = [];
+    // 买单吃asks (从最低卖价开始); 卖单吃bids (从最高买价开始)
+    const oppositeBook = side === 'buy' ? this.book.asks : this.book.bids;
+    const sortedLevels = side === 'buy'
+      ? [...oppositeBook.keys()].sort((a, b) => a - b)
+      : [...oppositeBook.keys()].sort((a, b) => b - a);
+
+    for (const lvlPrice of sortedLevels) {
+      if (remaining <= 0) break;
+      // 限价单成交条件: 买价>=卖价
+      if (side === 'buy' && lvlPrice > price) break;
+      if (side === 'sell' && lvlPrice < price) break;
+
+      const queue = oppositeBook.get(lvlPrice);
+      while (queue.length > 0 && remaining > 0) {
+        const maker = queue[0];
+        const fillQty = Math.min(remaining, maker.qty);
+        const trade = {
+          price: lvlPrice,
+          qty: fillQty,
+          side, // taker方向决定成交时是涨是跌
+          ts: Date.now(),
+          taker: owner,
+          maker: maker.owner,
+        };
+        trades.push(trade);
+        remaining -= fillQty;
+        maker.qty -= fillQty;
+        if (maker.qty <= 0) queue.shift(); // maker完全成交, 出队
+      }
+      if (queue.length === 0) oppositeBook.delete(lvlPrice);
+    }
+
+    // 剩余部分挂单 (变成Maker)
+    let restingOrder = null;
+    if (remaining > 0) restingOrder = this.book.addOrder(side, price, remaining, owner);
+
+    trades.forEach(t => this.tradeListeners.forEach(fn => fn(t)));
+    return { trades, restingOrder, filledQty: qty - remaining };
+  }
+}
+
+// === 3. 账户系统 ===
+// 真实交易所: 用户资产分层(现货/合约/理财), 冷热钱包分离, 每笔变动入账+审计
+class Account {
+  constructor() {
+    this.balances = { USDT: 100000, BTC: 2 };
+    this.locked = { USDT: 0, BTC: 0 };
+  }
+  // 下单时冻结资金(买冻USDT, 卖冻BTC)
+  lock(asset, amount) {
+    if (this.balances[asset] < amount) return false;
+    this.balances[asset] -= amount;
+    this.locked[asset] += amount;
+    return true;
+  }
+  unlock(asset, amount) {
+    this.locked[asset] -= amount;
+    this.balances[asset] += amount;
+  }
+  // 成交时: 一方扣冻结, 另一方加余额
+  fillBuy(qty, price) {
+    this.locked.USDT -= qty * price;
+    this.balances.BTC += qty;
+  }
+  fillSell(qty, price) {
+    this.locked.BTC -= qty;
+    this.balances.USDT += qty * price;
+  }
+}
+
+// === 4. K线聚合 ===
+// 把逐笔成交聚合成OHLCV (Open/High/Low/Close/Volume)
+class KlineAggregator {
+  constructor(intervalMs = 60000) {
+    this.interval = intervalMs;
+    this.candles = []; // {t, o, h, l, c, v}
+  }
+  addTrade(price, qty, ts) {
+    const bucket = Math.floor(ts / this.interval) * this.interval;
+    const last = this.candles[this.candles.length - 1];
+    if (!last || last.t !== bucket) {
+      this.candles.push({ t: bucket, o: price, h: price, l: price, c: price, v: qty });
+      if (this.candles.length > 80) this.candles.shift();
+    } else {
+      last.c = price;
+      last.h = Math.max(last.h, price);
+      last.l = Math.min(last.l, price);
+      last.v += qty;
+    }
+  }
+}
+
+// === 5. 模拟做市商 ===
+// 真实交易所的初始流动性来自专业做市商, 这里用随机游走模拟
+class SimulatedMarketMaker {
+  constructor(engine, book) {
+    this.engine = engine;
+    this.book = book;
+    this.midPrice = 65000;
+    this.seedBook();
+  }
+  // 初始化盘口 (放一堆做市商挂单, 不然新交易所没流动性)
+  seedBook() {
+    for (let i = 1; i <= 25; i++) {
+      const spread = i * 5;
+      const bidPrice = +(this.midPrice - spread).toFixed(2);
+      const askPrice = +(this.midPrice + spread).toFixed(2);
+      this.book.addOrder('buy', bidPrice, +(Math.random() * 0.8 + 0.05).toFixed(4), 'mm');
+      this.book.addOrder('sell', askPrice, +(Math.random() * 0.8 + 0.05).toFixed(4), 'mm');
+    }
+  }
+  // 周期性"做市": 模拟外部价格冲击 + 不断调整挂单
+  tick() {
+    // 价格随机游走 (模拟市场波动)
+    this.midPrice += (Math.random() - 0.5) * 30;
+    // 随机吃单 (模拟其他用户的市价单)
+    if (Math.random() < 0.6) {
+      const side = Math.random() > 0.5 ? 'buy' : 'sell';
+      const target = side === 'buy' ? this.book.bestAsk() : this.book.bestBid();
+      if (target) {
+        const qty = +(Math.random() * 0.3 + 0.01).toFixed(4);
+        this.engine.submit(side, target, qty, 'taker_bot');
+      }
+    }
+    // 补充挂单 (维持盘口深度)
+    const offset = (Math.random() * 20 + 2);
+    if (Math.random() < 0.5) {
+      this.book.addOrder('buy', +(this.midPrice - offset).toFixed(2),
+        +(Math.random() * 0.5 + 0.05).toFixed(4), 'mm');
+    } else {
+      this.book.addOrder('sell', +(this.midPrice + offset).toFixed(2),
+        +(Math.random() * 0.5 + 0.05).toFixed(4), 'mm');
+    }
+    // 限制挂单总数
+    this.pruneBook();
+  }
+  pruneBook() {
+    const trim = (book, keepBest) => {
+      const sorted = [...book.keys()].sort(keepBest);
+      while (sorted.length > 30) {
+        const p = sorted.pop();
+        book.delete(p);
+      }
+    };
+    trim(this.book.bids, (a, b) => b - a);
+    trim(this.book.asks, (a, b) => a - b);
+  }
+}
+
+/* ============================================================
+   初始化 + UI 渲染
+============================================================ */
+const book = new OrderBook();
+const engine = new MatchingEngine(book);
+const account = new Account();
+const klines = new KlineAggregator(60000);
+const mm = new SimulatedMarketMaker(engine, book);
+
+let myOpenOrders = [];     // 我的挂单
+let myFilledTrades = [];   // 我的成交
+let marketTrades = [];     // 全市场成交
+let stats24h = { high: 0, low: Infinity, volume: 0, openPrice: 65000 };
+let lastPrice = 65000;
+let lastPriceDirection = 0; // 1上涨 -1下跌
+
+// 监听成交 (相当于真实交易所的trade事件总线)
+engine.onTrade(trade => {
+  // 价格方向
+  if (trade.price > lastPrice) lastPriceDirection = 1;
+  else if (trade.price < lastPrice) lastPriceDirection = -1;
+  lastPrice = trade.price;
+  // 24h统计
+  stats24h.high = Math.max(stats24h.high, trade.price);
+  stats24h.low = Math.min(stats24h.low, trade.price);
+  stats24h.volume += trade.qty;
+  // K线
+  klines.addTrade(trade.price, trade.qty, trade.ts);
+  // 全市场成交
+  marketTrades.unshift(trade);
+  if (marketTrades.length > 50) marketTrades.pop();
+  // 我的成交? 同步账户
+  if (trade.taker === 'me') {
+    if (trade.side === 'buy') account.fillBuy(trade.qty, trade.price);
+    else account.fillSell(trade.qty, trade.price);
+    myFilledTrades.unshift({ ...trade, role: 'taker' });
+  }
+  if (trade.maker === 'me') {
+    // maker单成交: 取反方向 (我是maker卖, taker是买)
+    const myDir = trade.side === 'buy' ? 'sell' : 'buy';
+    if (myDir === 'buy') account.fillBuy(trade.qty, trade.price);
+    else account.fillSell(trade.qty, trade.price);
+    myFilledTrades.unshift({ ...trade, side: myDir, role: 'maker' });
+    // 移除/更新挂单
+    myOpenOrders = myOpenOrders.map(o => {
+      if (o.price === trade.price && o.side === myDir) {
+        return { ...o, qty: o.qty - trade.qty };
+      }
+      return o;
+    }).filter(o => o.qty > 0.00001);
+  }
+});
+
+/* ====== 渲染: 订单簿 ====== */
+function renderOrderbook() {
+  const asks = book.getAsks().slice(0, 12);
+  const bids = book.getBids().slice(0, 12);
+  // 计算累计深度 (用于绘制深度条)
+  const maxDepth = Math.max(
+    asks.reduce((s, [, q]) => s + q.reduce((a, o) => a + o.qty, 0), 0),
+    bids.reduce((s, [, q]) => s + q.reduce((a, o) => a + o.qty, 0), 0)
+  );
+
+  const renderLevel = (levels, side) => {
+    let cum = 0;
+    return levels.map(([price, orders]) => {
+      const qty = orders.reduce((s, o) => s + o.qty, 0);
+      cum += qty;
+      const pct = (cum / maxDepth) * 100;
+      const color = side === 'buy' ? 'var(--green-dim)' : 'var(--red-dim)';
+      const cls = side === 'buy' ? 'green' : 'red';
+      return `<div class="ob-row" onclick="document.getElementById('price-input').value=${price.toFixed(2)};updateTotal()">
+        <span class="${cls}">${price.toFixed(2)}</span>
+        <span>${qty.toFixed(4)}</span>
+        <span class="dim">${cum.toFixed(4)}</span>
+        <div class="bar" style="width:${pct}%;background:${color};"></div>
+      </div>`;
+    }).join('');
+  };
+  document.getElementById('asks-list').innerHTML = renderLevel(asks, 'sell');
+  document.getElementById('bids-list').innerHTML = renderLevel(bids, 'buy');
+
+  const bb = book.bestBid(), ba = book.bestAsk();
+  if (bb && ba) {
+    document.getElementById('mid-price').textContent = lastPrice.toFixed(2);
+    document.getElementById('mid-price').className = 'mono ' + (lastPriceDirection >= 0 ? 'green' : 'red');
+    document.getElementById('spread').textContent = (ba - bb).toFixed(2) + ' (' + ((ba-bb)/bb*100).toFixed(3) + '%)';
+  }
+}
+
+/* ====== 渲染: 顶部行情 ====== */
+function renderTopStats() {
+  const lp = document.getElementById('last-price');
+  lp.textContent = lastPrice.toFixed(2);
+  lp.className = 'val mono price-big ' + (lastPriceDirection >= 0 ? 'green' : 'red');
+  const change = lastPrice - stats24h.openPrice;
+  const changePct = (change / stats24h.openPrice) * 100;
+  const changeEl = document.getElementById('change-24h');
+  changeEl.textContent = (change >= 0 ? '+' : '') + change.toFixed(2) + ' (' + changePct.toFixed(2) + '%)';
+  changeEl.className = 'val mono ' + (change >= 0 ? 'green' : 'red');
+  document.getElementById('high-24h').textContent = stats24h.high.toFixed(2);
+  document.getElementById('low-24h').textContent = stats24h.low === Infinity ? '—' : stats24h.low.toFixed(2);
+  document.getElementById('volume-24h').textContent = stats24h.volume.toFixed(2);
+  // 余额
+  document.getElementById('bal-usdt').textContent = account.balances.USDT.toFixed(2);
+  document.getElementById('bal-btc').textContent = account.balances.BTC.toFixed(4);
+  document.getElementById('lock-usdt').textContent = account.locked.USDT.toFixed(2);
+  document.getElementById('lock-btc').textContent = account.locked.BTC.toFixed(4);
+}
+
+/* ====== 渲染: K线图 ====== */
+const canvas = document.getElementById('chart-canvas');
+const ctx = canvas.getContext('2d');
+function renderChart() {
+  const cont = document.getElementById('chart-container');
+  const w = cont.clientWidth - 28, h = cont.clientHeight - 28;
+  canvas.width = w * devicePixelRatio;
+  canvas.height = h * devicePixelRatio;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const candles = klines.candles;
+  if (candles.length === 0) return;
+  const padTop = 10, padBot = 30, padLeft = 10, padRight = 60;
+  const cw = w - padLeft - padRight, ch = h - padTop - padBot;
+  const minP = Math.min(...candles.map(c => c.l));
+  const maxP = Math.max(...candles.map(c => c.h));
+  const range = maxP - minP || 1;
+  const candleW = Math.max(2, cw / candles.length * 0.7);
+  const step = cw / Math.max(candles.length, 1);
+
+  const yOf = p => padTop + (1 - (p - minP) / range) * ch;
+
+  // 网格
+  ctx.strokeStyle = '#1a2230';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padTop + (ch / 4) * i;
+    ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(padLeft + cw, y); ctx.stroke();
+    const p = maxP - (range / 4) * i;
+    ctx.fillStyle = '#5b6878';
+    ctx.font = '10px JetBrains Mono';
+    ctx.fillText(p.toFixed(2), padLeft + cw + 4, y + 3);
+  }
+
+  // K线
+  candles.forEach((c, i) => {
+    const x = padLeft + step * i + step / 2;
+    const isUp = c.c >= c.o;
+    ctx.strokeStyle = ctx.fillStyle = isUp ? '#26d18a' : '#f6465d';
+    // 影线
+    ctx.beginPath();
+    ctx.moveTo(x, yOf(c.h));
+    ctx.lineTo(x, yOf(c.l));
+    ctx.stroke();
+    // 实体
+    const yo = yOf(c.o), yc = yOf(c.c);
+    ctx.fillRect(x - candleW/2, Math.min(yo, yc), candleW, Math.max(1, Math.abs(yc - yo)));
+  });
+
+  // 当前价格线
+  const yLast = yOf(lastPrice);
+  ctx.strokeStyle = '#f0b90b';
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.moveTo(padLeft, yLast); ctx.lineTo(padLeft + cw, yLast); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#f0b90b';
+  ctx.fillRect(padLeft + cw, yLast - 8, 56, 16);
+  ctx.fillStyle = '#0a0e14';
+  ctx.font = '10px JetBrains Mono';
+  ctx.fillText(lastPrice.toFixed(2), padLeft + cw + 4, yLast + 3);
+}
+
+/* ====== 渲染: 表格(挂单/成交/市场) ====== */
+let currentView = 'open';
+function renderTable() {
+  const c = document.getElementById('table-container');
+  if (currentView === 'open') {
+    if (myOpenOrders.length === 0) {
+      c.innerHTML = '<div class="empty">暂无挂单 · 在右侧下一笔限价单试试 →</div>';
+      return;
+    }
+    c.innerHTML = `<table class="table"><thead><tr>
+      <th>方向</th><th>价格</th><th>数量</th><th>剩余</th><th>时间</th><th>操作</th>
+    </tr></thead><tbody>${
+      myOpenOrders.map(o => `<tr>
+        <td class="${o.side==='buy'?'green':'red'}">${o.side==='buy'?'买':'卖'}</td>
+        <td>${o.price.toFixed(2)}</td>
+        <td>${o.origQty.toFixed(4)}</td>
+        <td>${o.qty.toFixed(4)}</td>
+        <td class="dim">${new Date(o.ts).toLocaleTimeString()}</td>
+        <td><a href="#" onclick="cancelOrder(${o.id});return false;" style="color:var(--accent)">撤销</a></td>
+      </tr>`).join('')
+    }</tbody></table>`;
+  } else if (currentView === 'filled') {
+    if (myFilledTrades.length === 0) {
+      c.innerHTML = '<div class="empty">暂无成交记录</div>';
+      return;
+    }
+    c.innerHTML = `<table class="table"><thead><tr>
+      <th>方向</th><th>价格</th><th>数量</th><th>角色</th><th>时间</th>
+    </tr></thead><tbody>${
+      myFilledTrades.map(t => `<tr>
+        <td class="${t.side==='buy'?'green':'red'}">${t.side==='buy'?'买入':'卖出'}</td>
+        <td>${t.price.toFixed(2)}</td>
+        <td>${t.qty.toFixed(4)}</td>
+        <td class="dim">${t.role==='maker'?'Maker':'Taker'}</td>
+        <td class="dim">${new Date(t.ts).toLocaleTimeString()}</td>
+      </tr>`).join('')
+    }</tbody></table>`;
+  } else {
+    c.innerHTML = `<table class="table"><thead><tr>
+      <th>价格</th><th>数量</th><th>方向</th><th>时间</th>
+    </tr></thead><tbody>${
+      marketTrades.slice(0, 30).map(t => `<tr>
+        <td class="${t.side==='buy'?'green':'red'}">${t.price.toFixed(2)}</td>
+        <td>${t.qty.toFixed(4)}</td>
+        <td class="dim">${t.side==='buy'?'主动买':'主动卖'}</td>
+        <td class="dim">${new Date(t.ts).toLocaleTimeString()}</td>
+      </tr>`).join('')
+    }</tbody></table>`;
+  }
+}
+
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  currentView = t.dataset.view;
+  renderTable();
+});
+
+/* ====== 下单交互 ====== */
+let currentSide = 'buy';
+document.querySelectorAll('.trade-tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.trade-tab').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  currentSide = t.dataset.side;
+  const btn = document.getElementById('submit-btn');
+  btn.className = 'submit-btn ' + currentSide;
+  btn.textContent = currentSide === 'buy' ? '买入 BTC' : '卖出 BTC';
+});
+
+function updateTotal() {
+  const p = parseFloat(document.getElementById('price-input').value) || 0;
+  const q = parseFloat(document.getElementById('qty-input').value) || 0;
+  document.getElementById('total-display').value = (p * q).toFixed(2);
+}
+document.getElementById('price-input').oninput = updateTotal;
+document.getElementById('qty-input').oninput = updateTotal;
+
+document.querySelectorAll('.pct-btn').forEach(b => b.onclick = () => {
+  const pct = parseFloat(b.dataset.pct);
+  const p = parseFloat(document.getElementById('price-input').value) || lastPrice;
+  if (currentSide === 'buy') {
+    const q = (account.balances.USDT * pct) / p;
+    document.getElementById('qty-input').value = q.toFixed(4);
+  } else {
+    document.getElementById('qty-input').value = (account.balances.BTC * pct).toFixed(4);
+  }
+  updateTotal();
+});
+
+document.getElementById('submit-btn').onclick = () => {
+  const price = parseFloat(document.getElementById('price-input').value);
+  const qty = parseFloat(document.getElementById('qty-input').value);
+  if (!price || !qty || price <= 0 || qty <= 0) {
+    alert('请填入有效的价格和数量'); return;
+  }
+  // 冻结资金
+  if (currentSide === 'buy') {
+    if (!account.lock('USDT', price * qty)) { alert('USDT余额不足'); return; }
+  } else {
+    if (!account.lock('BTC', qty)) { alert('BTC余额不足'); return; }
+  }
+  // 提交到撮合引擎
+  const result = engine.submit(currentSide, price, qty, 'me');
+  // 如果有剩余挂单, 加到我的挂单列表
+  if (result.restingOrder) {
+    myOpenOrders.unshift({
+      id: result.restingOrder.id,
+      side: currentSide,
+      price,
+      qty: result.restingOrder.qty,
+      origQty: qty,
+      ts: Date.now(),
+    });
+  }
+  document.getElementById('qty-input').value = '';
+  updateTotal();
+};
+
+window.cancelOrder = function(id) {
+  const idx = myOpenOrders.findIndex(o => o.id === id);
+  if (idx < 0) return;
+  const o = myOpenOrders[idx];
+  // 解冻资金
+  if (o.side === 'buy') account.unlock('USDT', o.price * o.qty);
+  else account.unlock('BTC', o.qty);
+  // 从订单簿移除
+  book.removeOrder(o.side, o.price, o.id);
+  myOpenOrders.splice(idx, 1);
+  renderTable();
+};
+
+/* ====== 主循环 ====== */
+// 做市商高频活动 (300ms一次, 模拟有交易的市场)
+setInterval(() => mm.tick(), 300);
+// UI 渲染 (100ms一次)
+setInterval(() => {
+  renderOrderbook();
+  renderTopStats();
+  renderTable();
+}, 100);
+// K线重绘 (500ms)
+setInterval(renderChart, 500);
+window.addEventListener('resize', renderChart);
+
+// 初始化点价
+document.getElementById('price-input').value = lastPrice.toFixed(2);
+updateTotal();
+renderChart();
+</script>
+</body>
+</html>
